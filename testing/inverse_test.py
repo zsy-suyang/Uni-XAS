@@ -1,5 +1,10 @@
 """
-python testing/inverse_test.py --config /internfs/zsy/proj/SPT_rc2/config/inverse_C_rag_xaslip.yml --checkpoint /internfs/zsy/proj/SPT_rc2/outputs/checkpoints/inverse_20260318_1542=RAG+S2/best_score.pth --output-dir plots/inverse_test_eval --split valid --num-workers 8 --sample-steps 150 --num-hypotheses 5 --show-vis --vis-count 200
+Example:
+    python testing/inverse_test.py \
+      --config config/inverse.yml \
+      --checkpoint weights/inverse/best_score.pth \
+      --output-dir outputs/eval_inverse \
+      --split valid --sample-steps 150 --num-hypotheses 5
 """
 
 import argparse
@@ -13,7 +18,7 @@ from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D  # 🟢 [MODIFIED] Added for legend proxies
+from matplotlib.lines import Line2D
 import numpy as np
 import torch
 import torch.nn as nn
@@ -31,8 +36,13 @@ from models.spec_encoder import SPTSpecEncoder
 from models.structure_encoder import SPTStructureEncoder
 
 
-ARIAL_TTF_PATH = "/internfs/zsy/proj/SPT_rc2/arial.ttf"
-SPECTRUM_WINDOW_EV = 55.0
+ARIAL_TTF_PATH = "arial.ttf"
+# Raw FEFF9 spectra are interpolated onto 256 uniform points over [E0, E0 + 55.0 eV]
+# (step = 55.0 / 255.0 eV); the 128-point near-edge XANES window retains the first 128 points.
+SPECTRUM_RAW_WINDOW_EV = 55.0
+SPECTRUM_RAW_POINTS = 256
+SPECTRUM_STEP_EV = SPECTRUM_RAW_WINDOW_EV / (SPECTRUM_RAW_POINTS - 1)
+SPECTRUM_WINDOW_EV = SPECTRUM_STEP_EV * 127.0
 
 
 @dataclass
@@ -65,9 +75,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Evaluate inverse diffusion model with Permutation-Invariant metrics and conditional visualization."
     )
-    parser.add_argument("--config", type=str, default="config/inverse_C_rag_xaslip_cycle.yml")
-    parser.add_argument("--checkpoint", type=str, required=True)
-    parser.add_argument("--output-dir", type=str, default="plots/inverse_test_eval")
+    parser.add_argument("--config", type=str, default="config/inverse.yml")
+    parser.add_argument("--checkpoint", type=str, default="weights/inverse/best_score.pth")
+    parser.add_argument("--output-dir", type=str, default="outputs/eval_inverse")
     parser.add_argument("--split", type=str, default="valid")
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--num-workers", type=int, default=8)
@@ -84,10 +94,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--energy-csv",
         type=str,
-        default="/internfs/zsy/proj/SPT_rc2/datasets/Energy_Ele_Norm.csv",
+        default="datasets/Energy_Ele_Norm.csv",
         help="CSV containing Element,Min_X,Max_X for E0 denormalization.",
     )
-    # --- Rebuttal experiments (sim-to-real + composition relaxation) ---
+    # Optional robustness evaluation controls (spectral noise/shift & composition perturbation)
     parser.add_argument("--spec-noise-sigma", type=float, default=0.0,
                         help="Add Gaussian noise to input spectrum intensities (fraction of peak intensity).")
     parser.add_argument("--spec-shift-norm", type=float, default=0.0,
@@ -110,15 +120,18 @@ def set_seed(seed: int) -> None:
 
 
 def set_plot_style() -> None:
-    if not os.path.exists(ARIAL_TTF_PATH):
-        raise FileNotFoundError(f"Missing Arial font: {ARIAL_TTF_PATH}")
-    font_manager.fontManager.addfont(ARIAL_TTF_PATH)
-    font_name = font_manager.FontProperties(fname=ARIAL_TTF_PATH).get_name()
+    font_name = None
+    if os.path.exists(ARIAL_TTF_PATH):
+        try:
+            font_manager.fontManager.addfont(ARIAL_TTF_PATH)
+            font_name = font_manager.FontProperties(fname=ARIAL_TTF_PATH).get_name()
+        except Exception as exc:
+            print(f"[WARN] Failed to load optional font '{ARIAL_TTF_PATH}': {exc}")
     plt.rcParams.update({
         "figure.dpi": 300,
         "savefig.dpi": 450,
         "font.family": "sans-serif",
-        "font.sans-serif": [font_name],
+        "font.sans-serif": [font_name, "DejaVu Sans"] if font_name else ["DejaVu Sans"],
         "axes.titlesize": 12,
         "axes.labelsize": 11,
         "xtick.labelsize": 9,
@@ -529,10 +542,8 @@ def plot_separate_cases(cases: List[VisCase], out_dir: str, dpi: int) -> List[st
     os.makedirs(out_dir, exist_ok=True)
     
     for c in tqdm(cases, desc="Saving visualizations"):
-        # 🟢 [MODIFIED] Wider figure to fit the right-side legend
-        fig = plt.figure(figsize=(12.5, 3.4)) 
-        
-        # 🟢 [MODIFIED] Nested GridSpec: Big gap between 2D and 3D, zero gap between the two 3Ds
+        fig = plt.figure(figsize=(12.5, 3.4))
+
         gs_main = fig.add_gridspec(1, 2, width_ratios=[1.2, 2.0], wspace=0.15)
         gs_3d = gs_main[1].subgridspec(1, 2, wspace=0.0)
 
@@ -540,8 +551,8 @@ def plot_separate_cases(cases: List[VisCase], out_dir: str, dpi: int) -> List[st
         ax_spec = fig.add_subplot(gs_main[0])
         intensity = np.asarray(c.spectrum[1:], dtype=np.float32)
         if np.isfinite(c.e0_anchor_ev):
-            x = np.linspace(c.e0_anchor_ev, c.e0_anchor_ev + SPECTRUM_WINDOW_EV, intensity.shape[0], dtype=np.float32)
-            ax_spec.set_xlabel("Energy Grid(eV)")
+            x = c.e0_anchor_ev + np.arange(intensity.shape[0], dtype=np.float32) * np.float32(SPECTRUM_STEP_EV)
+            ax_spec.set_xlabel("Energy Grid (eV)")
         else:
             x = np.arange(1, c.spectrum.shape[0], dtype=np.int32)
             ax_spec.set_xlabel("Energy Grid")
@@ -594,7 +605,7 @@ def plot_separate_cases(cases: List[VisCase], out_dir: str, dpi: int) -> List[st
         draw_structure_aligned(ax_pred, c.atoms, p_aligned, rad)
         ax_pred.set_title("Generated Structure", fontweight="bold")
 
-        # 🟢 [MODIFIED] Add Element Legend on the far right
+        # Add element legend on the right.
         unique_elements = sorted(list(set(c.atoms)))
         legend_elements = [
             Line2D([0], [0], marker='o', color='w', label=elem,

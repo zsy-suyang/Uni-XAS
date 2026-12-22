@@ -3,13 +3,27 @@ import pickle
 import torch
 import numpy as np
 from torch.utils.data import Dataset
-from torch_geometric.data import Data, Batch
-from torch_geometric.loader import DataLoader
-from rdkit.Chem import GetPeriodicTable
+
+try:
+    from torch_geometric.data import Data
+    from torch_geometric.loader import DataLoader as PyGDataLoader
+except ImportError:
+    Data = None
+    PyGDataLoader = None
+
+try:
+    from rdkit.Chem import GetPeriodicTable
+except ImportError:
+    GetPeriodicTable = None
 
 class XASDataset(Dataset):
     def __init__(self, lmdb_path, transform=None):
         super(XASDataset, self).__init__()
+        if Data is None or GetPeriodicTable is None:
+            raise ImportError(
+                "XASDataset requires optional dependencies 'torch_geometric' and 'rdkit'. "
+                "Training/evaluation with UniNMRDataLoaderWrapper does not require them."
+            )
         self.env = lmdb.open(
             lmdb_path,
             subdir=False,
@@ -54,8 +68,10 @@ class XASDataset(Dataset):
         return data
 
 def get_dataloader(lmdb_path, batch_size=32, shuffle=True, num_workers=4):
+    if PyGDataLoader is None:
+        raise ImportError("get_dataloader requires optional dependency 'torch_geometric'.")
     dataset = XASDataset(lmdb_path)
-    return DataLoader(
+    return PyGDataLoader(
         dataset, 
         batch_size=batch_size, 
         shuffle=shuffle, 
@@ -101,9 +117,9 @@ class UniNMRDataLoaderWrapper:
         return iter(batch_iterator)
 
 if __name__ == "__main__":
-    lmdb_file = '/internfs/zsy/proj/NMRNet/data/spec_128/local_structure_by_dis_6/train.lmdb' 
+    lmdb_file = "./datasets/local_structure_by_dis_5/train.lmdb"
     loader = get_dataloader(lmdb_file, batch_size=4)
     for batch in loader:
         print("Batch Data:", batch)
-        print("Batch y shape:", batch.y.shape) # 应为 [4, 129]
+        print("Batch y shape:", batch.y.shape)
         break

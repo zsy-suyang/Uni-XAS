@@ -1,0 +1,26 @@
+# Core Deep Learning & Scientific Computing (Python 3.10 recommended)
+# Install PyTorch matching your CUDA version first, e.g.:
+#   pip install torch==2.0.0+cu118 --index-url https://download.pytorch.org/whl/cu118
+# Install Uni-Core from source:
+#   git clone https://github.com/dptech-corp/Uni-Core.git && cd Uni-Core && python setup.py install
+
+numpy==1.26.4
+scipy==1.15.3
+pandas==2.0.3
+scikit-learn==1.6.1
+einops==0.8.1
+
+# Materials Science & Chemistry
+ase==3.22.1
+
+# Data Formats, Logging & Visualization
+lmdb==1.6.2
+PyYAML==6.0.2
+matplotlib==3.10.1
+tqdm==4.65.0
+tensorboardX>=2.6
+huggingface-hub>=0.24.0
+
+# Optional (only needed for raw pickle data preparation scripts)
+# rdkit>=2023.9.1
+# torch-geometric>=2.4.0

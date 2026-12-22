@@ -1,5 +1,3 @@
-# /internfs/zsy/proj/SPT_rc2/uninmr/models/unimat.py
-
 import logging
 import torch
 import torch.nn as nn

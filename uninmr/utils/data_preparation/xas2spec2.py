@@ -216,14 +216,14 @@ def inverse_normalize_x(normed_labels, absorbing_atoms, csv_path, column_index: 
 
 
 if __name__ == '__main__':
-    file_path = r'/internfs/zsy/proj/NMRNet/data/tot_K_edge_spectral_no_nan_local_clean_err_100.pkl'
-    print("正在加载数据...")
+    file_path = './datasets/tot_K_edge_spectral_no_nan_local_clean_err_100.pkl'
+    print("Loading raw XAS dataset...")
     atoms_dict, labels, absorbing_atoms, total_size = parse_stru(file_path)
 
-    output_file = '/internfs/zsy/proj/NMRNet/output_spec_128/Energy_Ele_Norm.csv'
+    output_file = './datasets/Energy_Ele_Norm.csv'
     labels = normalize_x_by_element(labels, absorbing_atoms, output_file, column_index=0)
 
-    base_output_dir = '/internfs/zsy/proj/NMRNet/data/spec_128'
+    base_output_dir = './datasets'
     all_meta_info = {}
 
     with tqdm(atoms_dict.items(), desc="处理特征") as feature_pbar:

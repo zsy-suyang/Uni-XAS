@@ -353,7 +353,7 @@ class XASInverseDiffusion(nn.Module):
         return v_pred, v_target, t, x1_pred, x1_aligned
 
     # ------------------------------------------------------------------
-    # 🔴 CORE CHANGE: ODE Sampling utilizing Shift-to-Velocity projection
+    # Euler ODE sampling with optional classifier-free guidance
     # ------------------------------------------------------------------
     @torch.no_grad()
     def sample_structure(self, batch_data, steps=None):
@@ -375,7 +375,7 @@ class XASInverseDiffusion(nn.Module):
             t_val = i * dt + dt * 0.5  
             t = torch.full((B,), t_val, device=x.device)
 
-            # 🟢 现在 Decoder 直接输出速度场 v
+            # Decoder predicts velocity field v_t directly.
             v_cond = self.decoder(x, t, Z, atom_types)
             if Z_uncond is not None:
                 v_uncond = self.decoder(x, t, Z_uncond, atom_types)
@@ -390,7 +390,7 @@ class XASInverseDiffusion(nn.Module):
 
             v_pred = self._remove_mean(v_pred, valid_mask)
             v_pred = torch.nan_to_num(v_pred, nan=0.0, posinf=0.0, neginf=0.0)
-            v_pred = torch.clamp(v_pred, min=-50.0, max=50.0) # 采样时的安全锁
+            v_pred = torch.clamp(v_pred, min=-50.0, max=50.0)
 
             x = x + v_pred * dt
             if self.sample_noise_scale > 0.0 and (i + 1) < n_steps:

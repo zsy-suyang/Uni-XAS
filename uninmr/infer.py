@@ -98,7 +98,7 @@ def main(args):
     if use_cuda:
         model.cuda()
 
-    ele_range_df = pd.read_csv("/internfs/zsy/proj/NMRNet/output_spec_128/Energy_Ele_Norm.csv")
+    ele_range_df = pd.read_csv("./datasets/Energy_Ele_Norm.csv")
     ele_energy_dict = {row['Element']: (row['Min_X'], row['Max_X']) for _, row in ele_range_df.iterrows()}
 
     loss = task.build_loss(args)
@@ -153,7 +153,7 @@ def main(args):
             #     ele_energy_dict,
             #     cnt=cnt,
             #     element_list=element_list,
-            #     save_dir="/internfs/zsy/proj/NMRNet/plots/Comparison_128"
+            #     save_dir="./outputs/plots"
             # )
 
         logger.info(f"======== 评估指标 for subset: {subset} ========")

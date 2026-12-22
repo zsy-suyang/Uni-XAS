@@ -1,0 +1,31 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Training / evaluation outputs
+outputs/
+plots/
+logs/
+*.log
+events.out.tfevents*
+
+# Large datasets & model checkpoints (hosted on Hugging Face)
+*.lmdb
+*.lmdb-lock
+*.pt
+*.pth
+*.pkl
+*.npz
+
+# IDE & OS files
+.vscode/
+.idea/
+.cursor/
+.DS_Store
+Thumbs.db

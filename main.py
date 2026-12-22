@@ -58,7 +58,7 @@ def set_global_seed(seed, rank=0, deterministic=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--config', type=str, default='config/spt_rc2.yml')
+    parser.add_argument('--config', type=str, default='config/xaslip.yml')
     parser.add_argument('--mode', type=str, default=None)
     args = parser.parse_args()
 

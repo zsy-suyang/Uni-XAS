@@ -73,7 +73,7 @@ def parse_spec_file(lines, labels):
     return molecule_ids_list, atoms_list, spec_list
 
 if __name__ == '__main__':
-    file_path = r'/internfs/zsy/proj/NMRNet/data/local_with_spec_20250519.pkl'
+    file_path = './datasets/local_with_spec.pkl'
     atoms_list, labels = parse_stru(file_path)
 
     molecule_ids_geo, atoms_geo, coordinates = parse_geo_file(atoms_list)
@@ -92,18 +92,9 @@ if __name__ == '__main__':
         'atoms_target': np.array(spec_data[i]),
         'atoms_target_mask': np.array([1]*len(atoms_geo[i])),
         }
-        print("atoms_geo[i]:", atoms_geo[i])
-        print("np.array(coordinates[i]):", np.array(coordinates[i]).shape)
-        print("np.array(spec_data[i]:", np.array(spec_data[i]).shape)
-        print("np.array([1]*len(atoms_geo[i]):", np.array([1]*len(atoms_geo[i])).shape)
 
         if i in testid:
             test_data.append(ret)
         else:
             train_data.append(ret)
-
-    # mode = 'train'
-    # write_lmdb(f'/internfs/zsy/proj/NMRNet/data/spec_old/{mode}.lmdb', train_data)
-    # mode = 'valid'
-    # write_lmdb(f'/internfs/zsy/proj/NMRNet/data/spec_old/{mode}.lmdb', test_data)
 

@@ -83,7 +83,7 @@ class FlowTransformerBlock(nn.Module):
         self.n_heads = n_heads
         self.head_dim = d_model // n_heads
 
-        # 🟢 新增：将周围的成对几何特征 (d_pair) 聚合为当前节点的特征 (d_model)
+        # Aggregate pairwise geometric features (d_pair) into per-node embeddings (d_model).
         self.geom_proj = nn.Sequential(
             nn.Linear(d_pair, d_model),
             nn.SiLU(),
@@ -125,15 +125,10 @@ class FlowTransformerBlock(nn.Module):
     ) -> torch.Tensor:
         B, N, D = h.shape
 
-        # 🟢 强效猛药：在做 Attention 之前，先把周围的几何距离特征感知进来
-        # pair_feat 是 [B, N, N, d_pair]。我们在邻居维度 (dim=2) 上求均值，
-        # 并用 attn_mask 排除 padding 原子的干扰。
-        valid_neighbors = (~attn_mask).float() # [B, N, N]
+        # Aggregate pairwise distance features over valid neighbors before attention.
+        valid_neighbors = (~attn_mask).float()  # [B, N, N]
         denom = valid_neighbors.sum(dim=2, keepdim=True).clamp_min(1.0)
-        # 聚合成节点的局部几何特征 [B, N, d_pair]
         node_geom = (pair_feat * valid_neighbors.unsqueeze(-1)).sum(dim=2) / denom
-        
-        # 注入几何认知！网络瞬间睁眼！
         h = h + self.geom_proj(node_geom)
 
         # --- 1. Self-attention with pair bias ---

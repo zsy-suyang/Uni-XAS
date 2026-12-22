@@ -218,7 +218,7 @@ class UnifiedTrainer:
                 'loss': float('inf'),
                 'score': float('-inf'),
                 'inverse_metric_best': float('inf'),       # 用于 Fast-Valid
-                'inverse_metric_full_best': float('inf'),  # 🟢 新增：用于 Full-Valid
+                'inverse_metric_full_best': float('inf'),
                 'inverse_metric_key': None,
             }
 

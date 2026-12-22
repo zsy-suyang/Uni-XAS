@@ -1,0 +1,69 @@
+## Stage 1: XASLip Cross-Modal Alignment (Structure <-> Spectrum)
+## Single GPU:
+##   python main.py --config config/xaslip.yml
+## Multi-GPU (e.g., 4 GPUs):
+##   torchrun --nproc_per_node=4 main.py --config config/xaslip.yml
+
+paths:
+  data_dir:       "./datasets/local_structure_by_dis_5"
+  train_lmdb:     "./datasets/local_structure_by_dis_5/train.lmdb"
+  valid_lmdb:     "./datasets/local_structure_by_dis_5/valid.lmdb"
+  checkpoint_dir: "./outputs/checkpoints"
+  log_dir:        "./outputs/logs"
+
+mode: "clip"
+
+train:
+  batch_size: 128
+  epochs: 500
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  seed: 42
+  grad_clip: 1.0
+  max_nonfinite_skip_per_epoch: 32
+  num_workers: 8
+
+model:
+  embed_dim: 512
+
+structure:
+  pretrained_weights: "./weights/pretraining_inorganic_crystal.pt"
+  dict_name: "dict.txt"
+  max_atoms: 512
+  max_seq_len: 512
+  arch: "unimol_large"
+  encoder_layers: 15
+  encoder_embed_dim: 512
+  encoder_ffn_embed_dim: 2048
+  encoder_attention_heads: 64
+  activation_fn: "gelu"
+  pooler_activation_fn: "tanh"
+  gaussian_kernel: true
+  local_pool_sigma: 2.5
+
+spectrum:
+  input_dim: 1
+  seq_len: 129
+  d_model: 128
+  d_ff: 128
+  num_layers: 3
+  physics_aware: true
+  edge_pool_window: 6
+
+clip:
+  variant: "xaslip"
+  projection_dim: 256
+  init_scale: 10.0
+  init_bias: -10.0
+  logit_scale_max: 100.0
+  logit_scale_min: 1.0e-3
+  map_heads: 8
+  map_mix: 0.5
+  locca_weight: 0.1
+  absorber_enhance: true
+  absorber_weight: 0.001
+
+clip_eval:
+  use_subset: false
+  max_samples: 0
+  metric_chunk_size: 256

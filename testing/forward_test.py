@@ -29,11 +29,16 @@ from models.spec_encoder import SPTSpecEncoder
 from models.structure_encoder import SPTStructureEncoder
 
 
-ARIAL_TTF_PATH = "/internfs/zsy/proj/SPT_rc2/arial.ttf"
-SPECTRUM_WINDOW_EV = 55.0
-SPECTRUM_LEFT_PAD_EV = 2
-SPECTRUM_RIGHT_PAD_EV = 2
-SPECTRUM_TICK_STEP_EV = 10.0
+ARIAL_TTF_PATH = "arial.ttf"
+# Raw FEFF9 spectra are interpolated onto 256 uniform points over [E0, E0 + 55.0 eV]
+# (step = 55.0 / 255.0 eV); the 128-point near-edge XANES window retains the first 128 points.
+SPECTRUM_RAW_WINDOW_EV = 55.0
+SPECTRUM_RAW_POINTS = 256
+SPECTRUM_STEP_EV = SPECTRUM_RAW_WINDOW_EV / (SPECTRUM_RAW_POINTS - 1)
+SPECTRUM_WINDOW_EV = SPECTRUM_STEP_EV * 127.0
+SPECTRUM_LEFT_PAD_EV = 1.0
+SPECTRUM_RIGHT_PAD_EV = 1.0
+SPECTRUM_TICK_STEP_EV = 5.0
 
 
 @dataclass
@@ -60,20 +65,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--config",
         type=str,
-        default="/internfs/zsy/proj/SPT_rc2/config/forward_C_rag_xaslip_align.yml",
+        default="config/forward.yml",
         help="Forward config path.",
     )
     parser.add_argument(
         "--checkpoint",
         type=str,
-        default="/internfs/zsy/proj/SPT_rc2/outputs/checkpoints/forward_20260314_0953=RAG+align+PhysLocal+Idec+Iprior+DH+S2/best_score.pth",
+        default="weights/forward/best_score.pth",
         help="Forward checkpoint path (.pth), folder, or result.txt.",
     )
     parser.add_argument(
         "--output-dir",
         type=str,
-        default="/internfs/zsy/proj/SPT_rc2/plots/forward_infer_vis",
-        help="Output directory for visualizations.",
+        default="outputs/eval_forward",
+        help="Output directory for metrics and optional visualizations.",
     )
     parser.add_argument(
         "--split",
@@ -151,7 +156,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--energy-csv",
         type=str,
-        default="/internfs/zsy/proj/SPT_rc2/datasets/Energy_Ele_Norm.csv",
+        default="datasets/Energy_Ele_Norm.csv",
         help="CSV containing Element,Min_X,Max_X for E0 denormalization.",
     )
     parser.add_argument(
@@ -196,19 +201,22 @@ def set_seed(seed: int) -> None:
 
 
 def set_plot_style() -> None:
-    if not os.path.exists(ARIAL_TTF_PATH):
-        raise FileNotFoundError(f"Missing Arial font: {ARIAL_TTF_PATH}")
-    font_manager.fontManager.addfont(ARIAL_TTF_PATH)
-    font_name = font_manager.FontProperties(fname=ARIAL_TTF_PATH).get_name()
-    if "arial" not in font_name.lower():
-        raise RuntimeError(f"Font file is not Arial: {font_name}")
+    font_name = None
+    if os.path.exists(ARIAL_TTF_PATH):
+        try:
+            font_manager.fontManager.addfont(ARIAL_TTF_PATH)
+            candidate = font_manager.FontProperties(fname=ARIAL_TTF_PATH).get_name()
+            if "arial" in candidate.lower():
+                font_name = candidate
+        except Exception as exc:
+            print(f"[WARN] Failed to load optional font '{ARIAL_TTF_PATH}': {exc}")
 
     plt.rcParams.update(
         {
             "figure.dpi": 300,
             "savefig.dpi": 450,
             "font.family": "sans-serif",
-            "font.sans-serif": [font_name],
+            "font.sans-serif": [font_name, "DejaVu Sans"] if font_name else ["DejaVu Sans"],
             "axes.titlesize": 12,
             "axes.labelsize": 10.5,
             "xtick.labelsize": 9,
@@ -902,7 +910,7 @@ def draw_element_color_key(ax, atoms: Sequence[str]) -> None:
             )
         )
 
-    # 🟢 [MODIFIED] Draw legend cleanly on the right side of the spectrum axes
+    # Draw element legend on the right side of the spectrum axes.
     ax.legend(
         handles=handles,
         title="Elements",
@@ -963,7 +971,7 @@ def draw_structure(ax, atoms: Sequence[str], coords: np.ndarray, draw_bonds: boo
     ax.xaxis.line.set_color((1.0, 1.0, 1.0, 0.0))
     ax.yaxis.line.set_color((1.0, 1.0, 1.0, 0.0))
     ax.zaxis.line.set_color((1.0, 1.0, 1.0, 0.0))
-    # 🟢 [MODIFIED] Removed draw_element_color_key(ax, atoms) from here
+    # Element color key is drawn alongside the spectrum panel.
 
 
 def make_vis_samples(
@@ -1048,7 +1056,6 @@ def plot_single_case(
     draw_bonds: bool,
     name_prefix: str = "top",
 ) -> None:
-    # 🟢 [MODIFIED] Wider figure to fit the right-side legend
     fig = plt.figure(figsize=(9.8, 3.2))
     gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.35], wspace=0.22)
 
@@ -1058,8 +1065,8 @@ def plot_single_case(
 
     ax = fig.add_subplot(gs[0, 1])
     n_pts = int(sample.pred.shape[0] - 1)
-    x_pred = np.linspace(sample.e0_pred_ev, sample.e0_pred_ev + SPECTRUM_WINDOW_EV, n_pts)
-    x_true = np.linspace(sample.e0_true_ev, sample.e0_true_ev + SPECTRUM_WINDOW_EV, n_pts)
+    x_pred = sample.e0_pred_ev + np.arange(n_pts, dtype=np.float64) * SPECTRUM_STEP_EV
+    x_true = sample.e0_true_ev + np.arange(n_pts, dtype=np.float64) * SPECTRUM_STEP_EV
     ax.plot(x_true, sample.target[1:], color="#1f1f1f", linewidth=1.8, label="GT(I)")
     ax.plot(x_pred, sample.pred[1:], color="#2f78b7", linewidth=1.7, linestyle="--", label="Pred(I)")
     ax.scatter(
@@ -1109,7 +1116,7 @@ def plot_single_case(
     )
     ax.add_artist(leg_lines)
     
-    # 🟢 [MODIFIED] Add the element color key on the right of the spectrum axes
+    # Add the element color key on the right of the spectrum axes.
     draw_element_color_key(ax, sample.atoms)
 
     ax.text(
@@ -1138,7 +1145,7 @@ def plot_overview(
     if len(samples) == 0:
         return
     rows = len(samples)
-    # 🟢 [MODIFIED] Wider figure to fit the right-side legend
+    # Wider figure to accommodate the right-side legend.
     fig = plt.figure(figsize=(11.5, 3.0 * rows))
     gs = fig.add_gridspec(rows, 2, width_ratios=[1.0, 1.4], hspace=0.34, wspace=0.2)
 
@@ -1149,8 +1156,8 @@ def plot_overview(
 
         ax = fig.add_subplot(gs[r, 1])
         n_pts = int(s.pred.shape[0] - 1)
-        x_pred = np.linspace(s.e0_pred_ev, s.e0_pred_ev + SPECTRUM_WINDOW_EV, n_pts)
-        x_true = np.linspace(s.e0_true_ev, s.e0_true_ev + SPECTRUM_WINDOW_EV, n_pts)
+        x_pred = s.e0_pred_ev + np.arange(n_pts, dtype=np.float64) * SPECTRUM_STEP_EV
+        x_true = s.e0_true_ev + np.arange(n_pts, dtype=np.float64) * SPECTRUM_STEP_EV
         ax.plot(x_true, s.target[1:], color="#111111", linewidth=1.45, label="GT(I)")
         ax.plot(x_pred, s.pred[1:], color="#2f78b7", linewidth=1.4, linestyle="--", label="Pred(I)")
         ax.scatter(
@@ -1168,7 +1175,7 @@ def plot_overview(
         ax.grid(alpha=0.2, linestyle="--", linewidth=0.55)
         configure_spectrum_xaxis(ax, s.e0_pred_ev)
         
-        # 🟢 [MODIFIED] Handle legends
+        # Handle legends
         if r == 0:
             pred_e0_proxy = Line2D(
                 [0], [0],
